@@ -177,6 +177,81 @@ command-expiry fail-safe.
 Loss of MQTT or Home Assistant communication
 does not necessarily stop vehicle charging.
 
+## 8.1 Embedded HTML web interface
+
+The ESP8266 provides an embedded HTTP server
+with a comprehensive HTML interface.
+
+### Access
+
+Open a standard web browser and enter:
+
+`http://<gateway-ip>/`
+
+<p align="center">
+  <a href="../images/web-interface.png">
+    <img src="../images/web-interface.png" width="600" alt="Firmware web interface">
+  </a>
+  <br>
+  <em>Actual V4 web interface - anonymized screenshot</em>
+</p>
+
+### Monitoring and diagnostics
+
+| Parameter | Description |
+|---|---|
+| Modbus status | Communication with the EKEPC2-S |
+| MQTT status | Connection to the MQTT broker |
+| EVSE state | Current operating state |
+| Target current | Requested charging-current limit |
+| Applied current | Current limit applied by the firmware |
+| Saved current | Stored charging-current limit |
+| Register 109 | PWM command |
+| Register 151 | Rotary selector PWM |
+| Register 152 | Output PWM |
+| Registers 91-96 | Meter and DLB configuration diagnostics |
+| Registers 159-166 | Meter diagnostic values |
+
+Diagnostic registers are displayed as raw values.
+
+### MQTT configuration
+
+- Broker IP address.
+- Username.
+- Password.
+
+### Equipment configuration
+
+- Equipment name.
+- Modbus slave address.
+
+### Network configuration
+
+- DHCP or static IP.
+- Local IP address.
+- Gateway.
+- Subnet mask.
+- DNS server.
+
+### Maintenance functions
+
+| Button | Function |
+|---|---|
+| Enregistrer | Save configuration |
+| OTA Web | Open firmware update page |
+| Redemarrer | Restart ESP8266 |
+| Reset WiFi | Reset Wi-Fi configuration |
+
+### Security
+
+The current web interface is not authenticated.
+
+Restrict access to a trusted local network.
+Do not expose the HTTP server to the Internet.
+
+The published screenshot has been anonymized
+to protect private network information.
+
 ## 9. Firmware updates
 
 The firmware provides two update methods.
