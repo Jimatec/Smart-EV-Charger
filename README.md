@@ -179,6 +179,40 @@ Use a fresh device or review existing EEPROM settings.
 
 See [firmware notes](firmware/README.md).
 
+## Embedded HTML web interface
+
+The ESP8266 gateway includes an embedded HTML
+web interface for monitoring, configuration,
+diagnostics and maintenance.
+
+<p align="center">
+  <a href="images/web-interface.png">
+    <img src="images/web-interface.png" width="500" alt="Embedded web interface">
+  </a>
+  <br>
+  <em>Embedded HTML web interface - V4 firmware</em>
+</p>
+
+Main features:
+
+- Real-time EVSE status monitoring.
+- Modbus and MQTT connection status.
+- Target, applied and saved charging-current limits.
+- PWM command and feedback monitoring.
+- Modbus register diagnostics.
+- MQTT broker configuration.
+- Static IP or DHCP network configuration.
+- Web-based OTA firmware update.
+- Remote restart and Wi-Fi reset.
+
+The interface is hosted directly by the ESP8266
+and can be accessed without Home Assistant.
+
+The current interface is available in French.
+
+See [firmware documentation](firmware/README.md)
+for additional information.
+
 ## Home Assistant
 
 Enable MQTT discovery.
