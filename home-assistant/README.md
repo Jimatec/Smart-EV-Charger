@@ -10,3 +10,13 @@ This directory documents the control strategy, not a tested automation package. 
 6. Require valid communications and verified safe behavior on stale data, restart and broker failure. The supplied V4 alone does not guarantee this.
 
 Tariff management: automatic charging can be restricted to selected Tempo periods; a forced mode may override tariff policy but must never override current or electrical safety limits. Track PZEM energy by tariff period and apply the corresponding price. For Tempo, midnight to 06:00 belongs to the preceding Tempo day. Exact entity IDs, tariff prices and automation YAML remain to be supplied.
+
+## Home Assistant dashboard
+
+<p align="center">
+  <a href="../images/ha-ev-dashboard.png">
+    <img src="../images/ha-ev-dashboard.png" width="850" alt="Home Assistant EV charging dashboard">
+  </a>
+  <br>
+  <em>Actual Home Assistant EV charging dashboard</em>
+</p>
