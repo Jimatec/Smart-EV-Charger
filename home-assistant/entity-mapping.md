@@ -213,4 +213,4 @@ Home Assistant and MQTT regulation must not replace independent electrical prote
 
 
 Copyright (c) 2026 JIMATEC
-:::
+
