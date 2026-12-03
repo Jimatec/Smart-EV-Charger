@@ -1,0 +1,173 @@
+# ============================================================
+# Smart EV Charger - JIMATEC
+# Home Assistant package
+# EDF Tempo charging authorization
+# ============================================================
+#
+# Optional package for French EDF Tempo customers.
+#
+# Adapt these entities to your installation:
+#
+# sensor.tempo_current_period
+# switch.tasmota_2
+#
+# The Sonoff relay controls charging authorization
+# through the Control Pilot (CP) circuit.
+#
+# ============================================================
+
+input_select:
+
+  autorisation_recharge_ve:
+    name: EV charging authorization
+    options:
+      - AUTO
+      - FORCE
+      - ARRET
+    icon: mdi:ev-station
+
+# ============================================================
+# AUTOMATIONS
+# ============================================================
+
+automation:
+
+  # ----------------------------------------------------------
+  # Centralized CP charging authorization
+  # ----------------------------------------------------------
+
+  - id: ve_autorisation_cp_tempo_unique
+    alias: "EV - Centralized Tempo charging authorization"
+
+    description: >
+      In AUTO mode, charging is authorized only during
+      blue off-peak hours.
+      FORCE overrides the tariff restriction.
+      ARRET disables charging authorization.
+
+    mode: restart
+
+    triggers:
+
+      # Tempo tariff period change
+
+      - trigger: state
+        entity_id: sensor.tempo_current_period
+
+      # User authorization mode change
+
+      - trigger: state
+        entity_id: input_select.autorisation_recharge_ve
+
+      # Home Assistant startup
+
+      - trigger: homeassistant
+        event: start
+
+      # Periodic authorization check
+
+      - trigger: time_pattern
+        minutes: "/1"
+
+    conditions: []
+
+    actions:
+
+      - choose:
+
+          - conditions:
+
+              - condition: template
+                value_template: >
+                  {{ is_state(
+                       'input_select.autorisation_recharge_ve',
+                       'FORCE')
+                     or (
+                       is_state(
+                         'input_select.autorisation_recharge_ve',
+                         'AUTO')
+                       and states('sensor.tempo_current_period')
+                         | upper | trim == 'HC BLEU'
+                     ) }}
+
+            sequence:
+
+              # Enable charging authorization
+
+              - action: switch.turn_on
+                target:
+                  entity_id: switch.tasmota_2
+
+        default:
+
+          # Disable charging authorization
+
+          - action: switch.turn_off
+            target:
+              entity_id: switch.tasmota_2
+
+  # ----------------------------------------------------------
+  # Automatic return to AUTO at 06:00
+  # ----------------------------------------------------------
+
+  - id: ve_retour_auto_6h
+    alias: "EV - End forced charging at 06:00"
+
+    description: >
+      Return to AUTO mode at 06:00
+      if FORCE mode is active.
+
+    mode: single
+
+    triggers:
+
+      - trigger: time
+        at: "06:00:00"
+
+    conditions:
+
+      - condition: state
+        entity_id: input_select.autorisation_recharge_ve
+        state: FORCE
+
+    actions:
+
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.autorisation_recharge_ve
+        data:
+          option: AUTO
+
+# ============================================================
+# OPERATING NOTES
+# ============================================================
+#
+# AUTO:
+#   Charging authorized only during HC BLEU.
+#
+# FORCE:
+#   Charging authorized regardless of tariff period.
+#   Automatic return to AUTO at 06:00.
+#
+# ARRET:
+#   Charging authorization disabled.
+#
+# The authorization mode is independent of the
+# automatic/manual charging-current regulation mode.
+#
+# An unknown tariff state disables authorization
+# in AUTO mode.
+#
+# FORCE overrides tariff restrictions only.
+# It must not be considered an electrical safety override.
+#
+# The 06:00 reset may be missed if Home Assistant
+# is unavailable at that time.
+#
+# Verify relay polarity, startup state and behavior
+# following Wi-Fi or Home Assistant communication loss.
+#
+# This automation is not an independent safety system.
+#
+# Copyright (c) 2026 JIMATEC
+# ============================================================
