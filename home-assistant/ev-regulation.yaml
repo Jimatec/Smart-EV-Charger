@@ -1,0 +1,459 @@
+# ============================================================
+# Smart EV Charger - JIMATEC
+# Home Assistant package
+# Dynamic EV charging current regulation
+# ============================================================
+#
+# Based on the actual JIMATEC installation.
+#
+# Adapt the following entities to your installation:
+#
+# sensor.tasmota_energy_current
+# sensor.tasmota_energy_current_2
+# sensor.linky_current
+# sensor.ekepc2_pwm_rotary
+#
+# MQTT topic: maison/ve/consigne_amps
+#
+# Reference implementation - not a certified safety system.
+# ============================================================
+
+input_number:
+
+  ev_max_current:
+    name: EV manual current limit
+    min: 6
+    max: 32
+    step: 1
+    unit_of_measurement: "A"
+    mode: slider
+
+  ev_auto_max_current:
+    name: EV automatic current limit
+    min: 6
+    max: 32
+    step: 1
+    unit_of_measurement: "A"
+    mode: slider
+
+  ev_dynamic_margin_a:
+    name: EV dynamic safety margin
+    min: 0
+    max: 10
+    step: 1
+    unit_of_measurement: "A"
+    mode: slider
+
+  ev_dynamic_setpoint:
+    name: EV stored dynamic setpoint
+    min: 6
+    max: 32
+    step: 1
+    unit_of_measurement: "A"
+    mode: slider
+
+input_select:
+
+  ev_charge_mode:
+    name: EV charging mode
+    options:
+      - Manuel
+      - Auto
+
+timer:
+
+  ev_dynamic_stabilization:
+    name: EV regulation stabilization
+    duration: "00:00:45"
+
+# ============================================================
+# TEMPLATE SENSORS
+# ============================================================
+
+template:
+
+  - sensor:
+
+      # EKEPC2 rotary selector current limit
+
+      - name: "EKEP Rotary Limit A"
+        unique_id: ekep_rotary_limit_a
+        default_entity_id: sensor.ekep_rotary_limit_a
+        unit_of_measurement: "A"
+        device_class: current
+        state: >
+          {% if has_value('sensor.ekepc2_pwm_rotary') %}
+            {% set pwm = states('sensor.ekepc2_pwm_rotary') | float(0) %}
+            {% set courant = (pwm * 0.6) | round(0) | int %}
+            {{ [[courant, 6] | max, 32] | min }}
+          {% else %}
+            16
+          {% endif %}
+
+      # Household current with Linky fallback
+
+      - name: "Household regulation current"
+        unique_id: courant_maison_regulation
+        default_entity_id: sensor.courant_maison_regulation
+        unit_of_measurement: "A"
+        device_class: current
+        state_class: measurement
+
+        availability: >
+          {{ has_value('sensor.tasmota_energy_current')
+             or has_value('sensor.linky_current') }}
+
+        state: >
+          {% set pzem_ok = has_value('sensor.tasmota_energy_current')
+             and (as_timestamp(now()) -
+             as_timestamp(states.sensor.tasmota_energy_current.last_updated, 0)) < 30 %}
+          {% if pzem_ok %}
+            {{ states('sensor.tasmota_energy_current') | float }}
+          {% else %}
+            {{ states('sensor.linky_current') | float }}
+          {% endif %}
+
+        attributes:
+          source: >
+            {% set pzem_ok = has_value('sensor.tasmota_energy_current')
+               and (as_timestamp(now()) -
+               as_timestamp(states.sensor.tasmota_energy_current.last_updated, 0)) < 30 %}
+            {% if pzem_ok %}
+              PZEM
+            {% elif has_value('sensor.linky_current') %}
+              Linky
+            {% else %}
+              Unavailable
+            {% endif %}
+
+      # Dynamic charging-current setpoint
+
+      - name: "EV dynamic current setpoint"
+        unique_id: consigne_ve_dynamique
+        default_entity_id: sensor.consigne_ve_dynamique
+        unit_of_measurement: "A"
+        device_class: current
+        state_class: measurement
+
+        availability: >
+          {{ has_value('input_number.ev_dynamic_setpoint') }}
+
+        state: >
+          {{ states('input_number.ev_dynamic_setpoint') | int(6) }}
+
+      # Final charging-current target
+
+      - name: "EV final current setpoint"
+        unique_id: consigne_ve_finale
+        default_entity_id: sensor.consigne_ve_finale
+        unit_of_measurement: "A"
+        device_class: current
+
+        availability: >
+          {% if is_state('input_select.ev_charge_mode', 'Auto') %}
+            {{ has_value('sensor.consigne_ve_dynamique')
+               and has_value('input_number.ev_auto_max_current') }}
+          {% else %}
+            {{ has_value('input_number.ev_max_current') }}
+          {% endif %}
+
+        state: >
+          {% set i_rotary = states('sensor.ekep_rotary_limit_a') | int(16) %}
+          {% if is_state('input_select.ev_charge_mode', 'Auto') %}
+            {% set dynamique = states('sensor.consigne_ve_dynamique') | int(6) %}
+            {% set auto_max = states('input_number.ev_auto_max_current') | int(32) %}
+            {{ [dynamique, auto_max, i_rotary] | min }}
+          {% else %}
+            {% set manuel = states('input_number.ev_max_current') | int(6) %}
+            {{ [manuel, i_rotary] | min }}
+          {% endif %}
+
+# ============================================================
+# AUTOMATIONS
+# ============================================================
+
+automation:
+
+  # ----------------------------------------------------------
+  # Publish charging-current setpoint to ESP8266
+  # ----------------------------------------------------------
+
+  - id: smart_ev_mqtt_regulation
+    alias: "EV - Dynamic regulation to ESP8266"
+
+    description: >
+      Event-driven charging-current regulation.
+      Household PZEM is preferred, with Linky fallback.
+      MQTT watchdog runs every two minutes.
+
+    mode: restart
+
+    triggers:
+
+      - trigger: state
+        entity_id: sensor.consigne_ve_finale
+        id: cible
+
+      - trigger: state
+        entity_id: input_select.ev_charge_mode
+        id: mode
+
+      - trigger: state
+        entity_id: input_number.ev_max_current
+        id: manuel
+
+      - trigger: state
+        entity_id: input_number.ev_auto_max_current
+        id: auto_max
+
+      - trigger: numeric_state
+        entity_id: sensor.courant_maison_regulation
+        above: 57
+        id: surcharge
+
+      - trigger: time_pattern
+        minutes: "/2"
+        id: watchdog
+
+      - trigger: homeassistant
+        event: start
+        id: demarrage
+
+    conditions: []
+
+    actions:
+
+      - variables:
+
+          cible: >
+            {{ states('sensor.consigne_ve_finale') | int(6) }}
+
+          actuelle: >
+            {{ states('input_number.ev_dynamic_setpoint') | int(6) }}
+
+          total: >
+            {{ states('sensor.courant_maison_regulation') | float(0) }}
+
+          nouvelle: >
+            {% set cible_i = cible | int %}
+            {% set actuelle_i = actuelle | int %}
+            {% set total_i = total | float %}
+
+            {% if is_state('input_select.ev_charge_mode', 'Manuel') %}
+              {{ cible_i }}
+            {% elif total_i >= 58 %}
+              6
+            {% elif cible_i < actuelle_i %}
+              {{ [actuelle_i - 2, cible_i] | max }}
+            {% elif cible_i > actuelle_i %}
+              {{ actuelle_i + 1 }}
+            {% else %}
+              {{ actuelle_i }}
+            {% endif %}
+
+      - condition: template
+        value_template: >
+          {{ nouvelle | int != actuelle | int
+             or trigger.id in [
+               'demarrage',
+               'mode',
+               'manuel',
+               'auto_max',
+               'surcharge',
+               'watchdog'
+             ] }}
+
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.ev_dynamic_setpoint
+        data:
+          value: "{{ nouvelle | int }}"
+
+      - action: mqtt.publish
+        data:
+          topic: maison/ve/consigne_amps
+          payload: "{{ nouvelle | int }}"
+          retain: true
+
+  # ----------------------------------------------------------
+  # Calculate available charging current
+  # ----------------------------------------------------------
+
+  - id: smart_ev_pzem_linky_backup
+    alias: "EV - PZEM regulation with Linky fallback"
+
+    description: >
+      Calculate the dynamic current limit using household
+      and EV PZEM measurements, with Linky fallback.
+
+    mode: restart
+
+    triggers:
+
+      - trigger: state
+        entity_id:
+          - sensor.tasmota_energy_current
+          - sensor.tasmota_energy_current_2
+          - sensor.linky_current
+
+      - trigger: time_pattern
+        minutes: "/2"
+
+    conditions:
+
+      - condition: state
+        entity_id: input_select.ev_charge_mode
+        state: Auto
+
+    actions:
+
+      - variables:
+
+          # Maximum household current - adapt to installation
+          i_max: 60
+
+          marge: >
+            {{ states('input_number.ev_dynamic_margin_a') | float(5) }}
+
+          pzem_valide: >
+            {{ has_value('sensor.tasmota_energy_current')
+               and (as_timestamp(now()) -
+               as_timestamp(states.sensor.tasmota_energy_current.last_updated, 0)) < 30 }}
+
+          linky_valide: >
+            {{ has_value('sensor.linky_current')
+               and (as_timestamp(now()) -
+               as_timestamp(states.sensor.linky_current.last_updated, 0)) < 180 }}
+
+          ve_valide: >
+            {{ has_value('sensor.tasmota_energy_current_2') }}
+
+          i_pzem: >
+            {{ states('sensor.tasmota_energy_current') | float(0) }}
+
+          i_linky: >
+            {{ states('sensor.linky_current') | float(0) }}
+
+          i_ve: >
+            {{ states('sensor.tasmota_energy_current_2') | float(0) }}
+
+          actuelle: >
+            {{ states('input_number.ev_dynamic_setpoint') | int(6) }}
+
+          maxi: >
+            {{ states('input_number.ev_auto_max_current') | int(32) }}
+
+          limite_rotary: >
+            {{ states('sensor.ekep_rotary_limit_a') | int(16) }}
+
+          cible: >
+            {% set ve = i_ve | float %}
+
+            {% if ve < 1 %}
+
+              {{ [maxi | int, limite_rotary | int, 32] | min }}
+
+            {% elif pzem_valide and ve_valide %}
+
+              {% set hors_ve = [i_pzem | float - ve, 0] | max %}
+              {% set c = (i_max | float - marge | float - hors_ve)
+                 | round(0, 'floor') | int %}
+
+              {{ [[c, 6] | max, maxi | int,
+                   limite_rotary | int, 32] | min }}
+
+            {% elif linky_valide %}
+
+              {% set seuil = i_max | float -
+                 [marge | float + 3, 6] | max %}
+
+              {% if i_linky | float >= 58 %}
+
+                6
+
+              {% elif i_linky | float > seuil %}
+
+                {{ [actuelle | int - 2, 6] | max }}
+
+              {% elif i_linky | float < seuil - 5 %}
+
+                {{ [actuelle | int + 1, maxi | int,
+                     limite_rotary | int, 32] | min }}
+
+              {% else %}
+
+                {{ actuelle | int }}
+
+              {% endif %}
+
+            {% else %}
+
+              6
+
+            {% endif %}
+
+      - condition: template
+        value_template: >
+          {{ cible | int != actuelle | int }}
+
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.ev_dynamic_setpoint
+        data:
+          value: "{{ cible | int }}"
+
+  # ----------------------------------------------------------
+  # Initialize automatic mode
+  # ----------------------------------------------------------
+
+  - id: smart_ev_initialization_auto
+    alias: "EV - Automatic mode initialization"
+
+    mode: restart
+
+    triggers:
+
+      - trigger: state
+        entity_id: input_select.ev_charge_mode
+        to: Auto
+
+      - trigger: homeassistant
+        event: start
+
+    conditions:
+
+      - condition: state
+        entity_id: input_select.ev_charge_mode
+        state: Auto
+
+    actions:
+
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.ev_dynamic_setpoint
+        data:
+          value: 6
+
+# ============================================================
+# KNOWN LIMITATIONS
+# ============================================================
+#
+# This package preserves the original regulation strategy.
+#
+# - Manual mode bypasses dynamic household load regulation.
+# - Both regulation automations share the same stored setpoint.
+# - A 6 A limit does not suspend charging.
+# - Invalid EV current may be interpreted as zero current.
+# - The idle branch may restore the maximum current limit.
+# - MQTT commands are retained.
+# - No independent communication-loss fail-safe is provided.
+# - The original household emergency load-shedding automation
+#   is not included in this standalone package.
+# - The stabilization timer is retained from the original
+#   configuration but is not used by these automations.
+#
+# Review and validate before deployment.
+# Do not rely on Home Assistant for electrical protection.
+#
+# Copyright (c) 2026 JIMATEC
+# ============================================================
