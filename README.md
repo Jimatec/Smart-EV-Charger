@@ -289,8 +289,11 @@ electrical compliance.
 
 ## License
 
-MIT for original project contributions,
-subject to owner approval before publication.
+Original software and documentation are licensed
+under the MIT License.
+
+The original JIMATEC LCD front panel holder STL
+file is licensed under CC BY 4.0.
 
 Third-party designs, libraries and manufacturer
 documentation retain their own licenses.
