@@ -233,3 +233,128 @@ Add the following configuration to the existing
 ```yaml
 homeassistant:
   packages: !include_dir_named packages
+
+```
+
+Do not create a second `homeassistant:` section
+if one already exists.
+
+### 3. Install the packages
+
+Create the following directory if necessary:
+
+    /config/packages/
+
+Copy the required YAML packages into this directory:
+
+    /config/packages/ev-regulation.yaml
+    /config/packages/ev-tempo.yaml
+    /config/packages/ev-energy.yaml
+
+The Tempo authorization and cost calculation packages
+are optional and may require adaptation for other
+electricity tariffs.
+
+Do not copy `dashboard.yaml` into the packages
+directory.
+
+### 4. Adapt entity IDs
+
+Review the [entity mapping](entity-mapping.md)
+and replace the external entity IDs with those
+used in your own Home Assistant installation.
+
+Check the MQTT topic, current limits, regulation
+thresholds and measurement units.
+
+Avoid duplicate helpers, sensors and automations
+when integrating the packages into an existing
+configuration.
+
+### 5. Validate the configuration
+
+Use Home Assistant Developer Tools to check
+the configuration before restarting.
+
+Verify that all required entities are available.
+
+Keep the regulation automations disabled until
+the configuration and hardware behavior have
+been reviewed.
+
+### 6. Install the dashboard
+
+Create a new dashboard view in Home Assistant.
+
+Open the YAML configuration editor for the view
+and import the contents of `dashboard.yaml`.
+
+Adapt the entity IDs as required.
+
+If the optional Tempo or energy packages are not
+installed, remove the corresponding dashboard cards.
+
+## Known limitations
+
+The supplied YAML files are derived from the actual
+JIMATEC installation.
+
+They have not been independently validated as
+standalone packages.
+
+Current limitations include:
+
+- Manual mode bypasses dynamic household regulation.
+- A 6 A current limit does not suspend charging.
+- Regulation automations share a stored setpoint.
+- Invalid or stale measurements require careful handling.
+- An idle or unavailable EV current measurement may
+  result in an excessive charging current request.
+- MQTT commands are retained.
+- No independent communication-loss shutdown is provided.
+- The forced charging reset may be missed if Home Assistant
+  is unavailable at 06:00.
+- Delayed energy measurements may introduce tariff
+  calculation errors.
+- Electricity prices require manual updates.
+
+The original installation also includes household
+load-shedding functions that are not included
+in these standalone packages.
+
+## Safety notice
+
+This project is an experimental home automation
+integration.
+
+The supplied regulation packages are provided for
+reference and require further validation before
+operational deployment.
+
+Home Assistant, MQTT and the ESP8266 gateway must
+not replace independent electrical protection
+or EVSE safety functions.
+
+The installation must comply with applicable
+electrical regulations.
+
+All current limits, relay behavior, communication
+failure modes and electrical protections must be
+verified before use.
+
+## Related documentation
+
+- [Main project README](../README.md)
+- [Hardware documentation](../hardware/README.md)
+- [Firmware documentation](../firmware/README.md)
+- [Modbus register documentation](../docs/modbus-registers.md)
+- [Home Assistant entity mapping](entity-mapping.md)
+
+## License
+
+See the [project license](../LICENSE).
+
+---
+
+Copyright (c) 2026 JIMATEC
+
