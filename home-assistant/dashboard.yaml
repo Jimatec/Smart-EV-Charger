@@ -1,0 +1,228 @@
+# ============================================================
+# Smart EV Charger - JIMATEC
+# Home Assistant Lovelace dashboard
+# ============================================================
+#
+# Based on the actual JIMATEC EV charging dashboard.
+# No custom HACS cards required.
+#
+# Import this YAML as a dashboard view.
+# Do not install this file as a Home Assistant package.
+#
+# ============================================================
+
+title: EV Charger
+path: voiture
+type: sections
+max_columns: 3
+badges: []
+
+sections:
+
+  # ==========================================================
+  # COLUMN 1 - ENERGY CONSUMPTION AND COSTS
+  # ==========================================================
+
+  - type: grid
+    cards:
+
+      - type: heading
+        heading: Energy consumption and costs
+        heading_style: title
+
+      - type: vertical-stack
+        cards:
+
+          - type: statistic
+            entity: sensor.tasmota_energy_total_2
+            period:
+              calendar:
+                period: month
+            stat_type: change
+            name: Current month consumption
+
+          - type: entity
+            entity: sensor.cout_recharge_ve_mensuel
+            name: Current month cost
+            icon: mdi:currency-eur
+
+          - type: statistic
+            entity: sensor.tasmota_energy_total_2
+            period:
+              calendar:
+                period: month
+                offset: -1
+            stat_type: change
+            name: Previous month consumption
+
+          - type: entity
+            entity: sensor.cout_recharge_ve_mois_precedent
+            name: Previous month cost
+            icon: mdi:currency-eur
+
+          - type: statistics-graph
+            title: Daily EV energy consumption
+            chart_type: bar
+            period: day
+            days_to_show: 30
+            entities:
+              - entity: sensor.tasmota_energy_total_2
+                name: EV charging
+            stat_types:
+              - change
+
+  # ==========================================================
+  # COLUMN 2 - CHARGING MONITORING
+  # ==========================================================
+
+  - type: grid
+    cards:
+
+      - type: heading
+        heading: Charging monitoring
+        heading_style: title
+
+      - type: vertical-stack
+        cards:
+
+          - type: gauge
+            entity: sensor.tasmota_energy_power_2
+            name: EV charging power
+            min: 0
+            max: 7000
+            needle: true
+            severity:
+              green: 0
+              yellow: 3500
+              red: 6000
+
+          - type: statistics-graph
+            chart_type: line
+            period: 5minute
+            entities:
+              - entity: sensor.tasmota_energy_power_2
+                name: EV charging power
+            stat_types:
+              - mean
+            title: EV charging history
+            days_to_show: 1
+
+          - type: history-graph
+            title: Current regulation history
+            hours_to_show: 1
+            entities:
+
+              - entity: sensor.tasmota_energy_current
+                name: Household current
+
+              - entity: sensor.tasmota_energy_current_2
+                name: EV current
+
+              - entity: sensor.consigne_ve_finale
+                name: Charging setpoint
+
+              - entity: sensor.linky_current
+                name: Linky current
+
+  # ==========================================================
+  # COLUMN 3 - EV CHARGING CONTROL
+  # ==========================================================
+
+  - type: grid
+    cards:
+
+      - type: heading
+        heading: EV charging control
+        heading_style: title
+
+      - type: vertical-stack
+        cards:
+
+          # --------------------------------------------------
+          # Charging authorization
+          # --------------------------------------------------
+
+          - type: entities
+            title: Tempo charging authorization
+            show_header_toggle: false
+            entities:
+
+              - entity: input_select.autorisation_recharge_ve
+                name: Charging authorization
+                icon: mdi:ev-station
+
+              - entity: sensor.tempo_current_period
+                name: Current Tempo tariff
+                icon: mdi:clock-outline
+
+              - entity: switch.tasmota_2
+                name: CP authorization status
+                icon: mdi:car-electric
+                tap_action:
+                  action: none
+                hold_action:
+                  action: none
+
+          # --------------------------------------------------
+          # Charging settings
+          # --------------------------------------------------
+
+          - type: entities
+            title: Charging settings
+            entities:
+
+              - entity: input_select.ev_charge_mode
+                name: Charging mode
+
+              - entity: input_number.ev_max_current
+                name: Manual current limit
+
+              - entity: input_number.ev_auto_max_current
+                name: Automatic current limit
+
+              - entity: input_number.ev_dynamic_margin_a
+                name: Safety margin
+
+          # --------------------------------------------------
+          # Final charging-current setpoint
+          # --------------------------------------------------
+
+          - type: gauge
+            entity: sensor.consigne_ve_finale
+            name: Charging-current setpoint
+            min: 0
+            max: 32
+            needle: true
+            severity:
+              green: 0
+              yellow: 20
+              red: 28
+
+          # --------------------------------------------------
+          # Dynamic regulation monitoring
+          # --------------------------------------------------
+
+          - type: entities
+            title: Measurements and regulation
+            entities:
+
+              - entity: sensor.consigne_ve_dynamique
+                name: Dynamic current setpoint
+
+              - entity: sensor.consigne_ve_finale
+                name: Final current setpoint
+
+              - entity: sensor.linky_current
+                name: Linky current
+
+              - entity: sensor.tasmota_energy_current_2
+                name: Actual EV current
+
+              - entity: sensor.tasmota_energy_power_2
+                name: Actual EV power
+
+cards: []
+
+# ============================================================
+# Copyright (c) 2026 JIMATEC
+# ============================================================
