@@ -1,0 +1,182 @@
+# ============================================================
+# Smart EV Charger - JIMATEC
+# Home Assistant package
+# EV energy monitoring and EDF Tempo charging costs
+# ============================================================
+#
+# Based on the actual JIMATEC installation.
+#
+# Required entities:
+#
+# sensor.tasmota_energy_total_2
+# sensor.rte_tempo_couleur_actuelle
+# binary_sensor.rte_tempo_heures_creuses
+#
+# The PZEM energy counter must provide cumulative energy
+# in kWh.
+#
+# Update the electricity prices according to your contract.
+# ============================================================
+
+template:
+
+  # ----------------------------------------------------------
+  # Previous month charging cost
+  # ----------------------------------------------------------
+
+  - sensor:
+
+      - name: "EV charging cost previous month"
+        unique_id: cout_recharge_ve_mois_precedent
+        default_entity_id: sensor.cout_recharge_ve_mois_precedent
+        unit_of_measurement: "€"
+        icon: mdi:currency-eur
+
+        availability: >
+          {{ state_attr(
+               'sensor.cout_recharge_ve_mensuel',
+               'last_period') is not none }}
+
+        state: >
+          {{ state_attr(
+               'sensor.cout_recharge_ve_mensuel',
+               'last_period') | float(0) | round(2) }}
+
+  # ----------------------------------------------------------
+  # Cumulative EV charging cost
+  # ----------------------------------------------------------
+
+  - triggers:
+
+      - trigger: state
+        entity_id: sensor.tasmota_energy_total_2
+
+    sensor:
+
+      - name: "EV cumulative charging cost"
+        unique_id: cout_cumule_recharge_ve
+        default_entity_id: sensor.cout_cumule_recharge_ve
+        unit_of_measurement: "€"
+        state_class: total_increasing
+        icon: mdi:currency-eur
+
+        availability: >
+          {{ is_number(
+               states('sensor.tasmota_energy_total_2')) }}
+
+        state: >
+
+          {% set index =
+            states('sensor.tasmota_energy_total_2') | float(0) %}
+
+          {% set ancien =
+            this.attributes.get('index_reference', index)
+            | float(index) %}
+
+          {% set cumul = this.state | float(0) %}
+
+          {% set delta = index - ancien %}
+
+          {% set couleur =
+            states('sensor.rte_tempo_couleur_actuelle') %}
+
+          {% set hc =
+            is_state('binary_sensor.rte_tempo_heures_creuses', 'on') %}
+
+          {# EDF Tempo electricity prices in EUR/kWh #}
+          {# Format: [peak hours, off-peak hours] #}
+          {# Update according to your electricity contract #}
+
+          {% set tarifs = {
+            'Bleu':  [0.1654, 0.1356],
+            'Blanc': [0.1921, 0.1536],
+            'Rouge': [0.7295, 0.1615]
+          } %}
+
+          {% if couleur in tarifs and 0 < delta < 100 %}
+
+            {% set prix = tarifs[couleur][1 if hc else 0] %}
+
+            {{ (cumul + delta * prix) | round(5) }}
+
+          {% else %}
+
+            {{ cumul }}
+
+          {% endif %}
+
+        attributes:
+
+          index_reference: >
+
+            {% set index =
+              states('sensor.tasmota_energy_total_2') %}
+
+            {% if is_number(index) %}
+
+              {{ index | float }}
+
+            {% else %}
+
+              {{ this.attributes.get('index_reference', 0) }}
+
+            {% endif %}
+
+# ============================================================
+# UTILITY METERS
+# ============================================================
+
+utility_meter:
+
+  # ----------------------------------------------------------
+  # Monthly EV charging cost
+  # ----------------------------------------------------------
+
+  cout_recharge_ve_mensuel:
+    source: sensor.cout_cumule_recharge_ve
+    name: EV monthly charging cost
+    unique_id: cout_recharge_ve_mensuel
+    cycle: monthly
+    periodically_resetting: false
+
+# ============================================================
+# OPERATING NOTES
+# ============================================================
+#
+# Charging cost is calculated from each increase in the
+# cumulative PZEM energy counter.
+#
+# Cost increment = Energy increment (kWh) x Price (EUR/kWh)
+#
+# The applicable price is selected using the current
+# Tempo day color and peak/off-peak status.
+#
+# The Tempo day runs from 06:00 to 06:00 the following day.
+# Verify that the tariff entities follow this convention.
+#
+# Daily and monthly energy consumption are displayed
+# directly from the PZEM long-term statistics
+# in the Home Assistant dashboard.
+#
+# The monthly cost utility meter resets at the beginning
+# of each calendar month.
+#
+# The previous month cost is retrieved from the
+# last_period attribute.
+#
+# Known limitations:
+#
+# - Tariff prices must be updated manually.
+# - Energy increments are priced at the time of reception.
+# - Delayed readings crossing a tariff boundary may
+#   introduce calculation errors.
+# - Negative increments and increments >= 100 kWh
+#   are ignored.
+# - An unavailable Tempo color may result in uncounted cost.
+# - An unavailable off-peak sensor is treated as peak hours.
+# - Recovery after sensor unavailability requires testing.
+# - Fixed subscription costs are not included.
+# - Energy is measured at the charger, not at the battery.
+#
+# Copyright (c) 2026 JIMATEC
+# ============================================================
